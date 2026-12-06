@@ -262,10 +262,12 @@ jobs:
           echo "[*] Launching Autonomous Video Creation Engine (Live Sanitized Progress)..."
           # Stream sanitized phase progress to public GitHub logs while teeing full log privately
           rm -f /tmp/orch_status
-          { xvfb-run -a --server-args="-screen 0 1920x1080x24" env GITHUB_OUTPUT="$GITHUB_OUTPUT" python -u .github/scripts/orchestrator.py 2>&1; echo $? > /tmp/orch_status; } \
+          { set +e; xvfb-run -a --server-args="-screen 0 1920x1080x24" env GITHUB_OUTPUT="$GITHUB_OUTPUT" python -u .github/scripts/orchestrator.py 2>&1; echo $? > /tmp/orch_status; } \
             | tee /tmp/orchestrator.log \
             | sed -u -n -E \
                 -e "s/(for ['\"])[^'\"]+(['\"])/\1[PROTECTED]\2/g" \
+                -e "s/(locked: )workspace=[^;]+; metadata=.*/\1[PROTECTED]/g" \
+                -e "s|channels/[^[:space:];\"']+|channels/[PROTECTED]|g" \
                 -e "s/, Key [^,)]+//g" \
                 -e "s/(Blueprint confirmed:).*\|/\1/g" \
                 -e "s/(Generating Chapter [0-9]+ \/ [0-9]+):.*/\1.../g" \
@@ -274,14 +276,20 @@ jobs:
                 -e "s/-> .*//g" \
                 -e "s/\| Overused:.*//g" \
                 -e "s/(Caught [0-9]+ mechanical sentence violations|Flagged [0-9]+ sentences for unsourced claims\/hedges).*/\1.../g" \
-                -e "/=== CLOUD ORCHESTRATOR|^Action:|^Downloading core scripts|^Installing Python dependencies|Successfully popped topic|Immortal Queue Engine|QUARANTINE ENGINE|Antigravity Title Engine|LOCKED IN NEW WINNING TOPIC|^Executing Video Creation Pipeline|\[PHASE |\[TRI-PASS |\[Search Grounding\]|Pass [0-9]+ Success|Aggregated [0-9]+ unique|\[LEGIT SOURCES LOCKED\]|Intercepting '|Returned valid JSON for '|Generated elite text for '|Successfully handled '|Claim Ledger saved|Channel Runtime Calibrated|Generating Blueprint JSON|Blueprint confirmed|Running Elite Niche Voice|Niche-Adaptive Hook Engine|Topic Contract Locked|Generating Chapter [0-9]+|came in short|expanded from|Phase 2c Complete|Showrunner \+ Ledger \+ Qwen3-TTS Polish on Section|Unified Showrunner \+ Qwen3-TTS Pass complete|Script passed local TTS|\[Rhythm & Lexical|\[FINAL MECHANICAL NUMBER|Mechanical Regex Number|Multi-Batch Cross-Model Claim Audit|\[SURGICAL REWRITER\]|\[FINAL GATE COMPLETE\]|\[Mechanical Fact & Number Gate\]|\[Cross-Model Claim Gate\]|Final Mechanically Verified Script Locked|metadata\.json updated with 5-Pillar|Waiting for ChatGPT|ChatGPT interface ready|Reference image injected|Polling for Thumbnail|SUCCESS: Both thumbnails|\[CLOUD MODE\]|Uploaded public workspace|Uploaded vault metadata/p"
+                -e "/=== CLOUD ORCHESTRATOR|^Action:|^Downloading core scripts|^Installing Python dependencies|Successfully popped topic|Immortal Queue Engine|QUARANTINE ENGINE|Antigravity Title Engine|LOCKED IN NEW WINNING TOPIC|^Executing Video Creation Pipeline|\[PHASE |\[TRI-PASS |\[Search Grounding\]|Pass [0-9]+ Success|Aggregated [0-9]+ unique|\[LEGIT SOURCES LOCKED\]|Intercepting '|Returned valid JSON for '|Generated elite text for '|Successfully handled '|Claim Ledger saved|Channel Runtime Calibrated|Generating Blueprint JSON|Blueprint confirmed|Running Elite Niche Voice|Niche-Adaptive Hook Engine|Topic Contract Locked|Generating Chapter [0-9]+|came in short|expanded from|Phase 2c Complete|Showrunner \+ Ledger \+ Qwen3-TTS Polish on Section|Unified Showrunner \+ Qwen3-TTS Pass complete|Script passed local TTS|\[Rhythm & Lexical|\[FINAL MECHANICAL NUMBER|Mechanical Regex Number|Multi-Batch Cross-Model Claim Audit|\[SURGICAL REWRITER\]|\[FINAL GATE COMPLETE\]|\[Mechanical Fact & Number Gate\]|\[Cross-Model Claim Gate\]|Final Mechanically Verified Script Locked|metadata\.json updated with 5-Pillar|Waiting for ChatGPT|ChatGPT interface ready|Reference image injected|Polling for Thumbnail|SUCCESS: Both thumbnails|\[CLOUD MODE\]|\[MONOLITH\]|\[CHATGPT\]|\[PIPELINE_DIAGNOSTICS\]|PIPELINE FAILURE|Pipeline failed with code|Uploaded public workspace|Uploaded vault metadata/p"
           STATUS=$(cat /tmp/orch_status 2>/dev/null || echo 1)
           if [ "$STATUS" -eq 0 ]; then
               echo "[+] Video Creation Pipeline completed successfully."
           else
               echo "[!] Pipeline encountered an error (exit code $STATUS)."
-              grep -E "(Error|Exception|Traceback|Failed)" /tmp/orchestrator.log | sed -E "s/'[^']*'/'[PROTECTED]'/g; s/channels\/[^\/]+\/[^\/]+/channels\/[PROTECTED]/g" | tail -n 15 || echo "Details logged privately to Google Drive."
+              grep -E "(Error|Exception|Traceback|Failed|PIPELINE FAILURE|Stage:|\[CHATGPT\]|\[MONOLITH\]|\[PIPELINE_DIAGNOSTICS\]|Pipeline failed with code|\[!\])" /tmp/orchestrator.log | sed -E "s/'[^']*'/'[PROTECTED]'/g; s/(locked: )workspace=[^;]+; metadata=.*/\1[PROTECTED]/g; s|channels/[^[:space:];\"']+|channels/[PROTECTED]|g" | tail -n 30 || echo "Details logged privately to Google Drive."
               rclone copyto /tmp/orchestrator.log "data:Colab_AutoVideoCreator/channels/${{ inputs.channel_name }}/logs/error_orchestrator_${{ github.run_id }}.log" 2>/dev/null || true
+              if [ -f "pipeline_failure.txt" ]; then
+                  rclone copyto "pipeline_failure.txt" "data:Colab_AutoVideoCreator/channels/${{ inputs.channel_name }}/logs/pipeline_failure_${{ github.run_id }}.txt" 2>/dev/null || true
+              fi
+              if [ -f "chatgpt_pipeline.log" ]; then
+                  rclone copyto "chatgpt_pipeline.log" "data:Colab_AutoVideoCreator/channels/${{ inputs.channel_name }}/logs/chatgpt_pipeline_${{ github.run_id }}.log" 2>/dev/null || true
+              fi
               exit $STATUS
           fi
 
